@@ -20,6 +20,7 @@ SHOTS = [  # (page, file, width, color scheme, full page)
     ("step-3-editor.html", "agent-step-editor.png", 1280, "light", True),
     ("results.html", "results.png", 1280, "light", True),
     ("index.html", "landing-phone-dark.png", 390, "dark", False),
+    ("step-1-researcher.html", "agent-step-researcher-phone.png", 390, "light", False),
 ]
 
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))

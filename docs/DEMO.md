@@ -1,7 +1,7 @@
 # Five-minute interview walk-through — Weekly Signal Scout (G1·C)
 
 For Shane, walking an interviewer through the recorded-replay demo. Open it locally with
-`uv run scout demo-site --out site && python3 -m http.server --directory site 8000` → http://localhost:8000, or the deployed URL once `docs/DEPLOY.md` is done. Every number below is on the pages and cites its file.
+`uv run scout demo-site --out site && python3 -m http.server --directory site 8000` → http://localhost:8000, or the deployed URL once `docs/DEPLOY.md` is done. Every number below is on the pages and cites its file, except where a line names another file.
 
 ## 0:00 — The banner first (20 seconds)
 
@@ -20,7 +20,7 @@ Point at the strip under the nav: "This is a recorded replay. The four agents' a
 
 ## 2:20 — Step 3: a real flag (60 seconds)
 
-Scroll to pick 5 (MCP Ruby SDK). "The Editor wrote a 26-word angle. The brand policy says 25 at most, so it's flagged, with G0's fix: cut to 25 words. It's kept, not dropped — a wording problem is a one-minute fix for me, not a reason to lose the item." (D-32.) Show the "What the owner does with this" box.
+Scroll to pick 5 (MCP Ruby SDK). "The Editor wrote a 26-word angle. The brand policy says 25 at most, so it's flagged, with G0's fix: cut to 25 words. It's kept, not dropped — a wording problem is a one-minute fix for me, not a reason to lose the item." (D-32.) Show the "What happens next, and whose call it is" box, and its note that `no_banned_phrases` fails here only because G0's rubric reruns the brand policy.
 
 ## 3:20 — Step 4 and the digest: the honest limit (50 seconds)
 
@@ -29,7 +29,7 @@ Draft 2 is flagged by the claims registry as `unsupported` on one of my own reco
 ## 4:10 — Results: cost and the point of G0 (50 seconds)
 
 - This run: $0.0510 for four calls; the Sonnet Editor and Writer are most of it.
-- Side by side with the n8n version, copied from the run log: G1·B $0.0679, G1·C $0.0764 on its first live week. "Similar cost. The difference is what you get for it: in the same-week comparison G0 flagged three claims that the n8n version shipped unchecked."
+- Side by side with the n8n version, copied from the run log: G1·B $0.0679, G1·C $0.0764 on its first live week. "Similar cost. The difference is what you get for it: in the same-week comparison G0 flagged three claims as unsupported, and the n8n version shipped at least one of the same claims — the Impact draft's HubSpot figures — with no check. The run log is candid that the flags include known registry noise." (`docs/run-log.md`, "Same-week comparison"; not on the demo pages.)
 - Duplication: rules carried by more than one agent 7 → 0; copies of the shared rules 24 → 3 plus 4 built once in G0.
 
 ## If they ask

@@ -45,7 +45,7 @@ class Page(HTMLParser):
         while self.stack:
             t, a, parts = self.stack.pop()
             text = "".join(parts)
-            if any(k in a for k in ("data-agent-output", "data-count", "data-cite", "data-usage", "data-replay-label")):
+            if any(k in a for k in ("data-agent-output", "data-count", "data-cite", "data-usage", "data-replay-label", "data-sdk", "data-tag", "data-running")):
                 self.marked.append((a, text))
             if self.stack:
                 self.stack[-1][2].append(text)
@@ -83,6 +83,36 @@ def rep():
     return replay()
 
 
+@pytest.fixture(scope="module")
+def independent():
+    """The recorded run computed in the test itself, straight from pipeline.run_scout, not from scout.demo_site."""
+    import asyncio
+    from datetime import datetime
+
+    from scout.layer import Layer
+    from scout.llm import RecordedCaller
+    from scout.pipeline import run_scout
+    from scout.seen import SeenStore
+    from scout.sinks import WriteResult
+
+    class Sink:
+        name = "test"
+
+        def write(self, d):
+            return WriteResult(sink="test", location="", details={})
+
+    doc = json.loads(config.RECORDED_JSON.read_text(encoding="utf-8"))
+    layer, seen = Layer(":memory:"), SeenStore(":memory:")
+    try:
+        report = asyncio.run(run_scout(layer=layer, caller=RecordedCaller(config.RECORDED_JSON), seen=seen, sink=Sink(),
+                                       feed_list=config.feeds(), fixtures=config.FIXTURES_JSON,
+                                       now=datetime.fromisoformat(doc["recorded_at"]), log=lambda _m: None))
+    finally:
+        layer.close()
+        seen.close()
+    return report, doc
+
+
 def test_build_needs_no_key_and_no_network(tmp_path, monkeypatch):
     """A1: a key in the environment changes nothing, and any socket use fails the build."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-fake-never-used")
@@ -98,10 +128,27 @@ def test_build_needs_no_key_and_no_network(tmp_path, monkeypatch):
     assert (tmp_path / "site" / "index.html").is_file()
 
 
-def test_two_builds_are_byte_identical(tmp_path):
-    """A2."""
+def test_two_builds_are_byte_identical(tmp_path, monkeypatch):
+    """A2: two builds, the second with the wall clock moved years ahead, give the same bytes."""
+    import datetime as dt
+
+    import scout.demo_site as ds
+    import scout.pipeline as pl
+
     a, b = tmp_path / "a", tmp_path / "b"
     build(a)
+
+    class Later(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return dt.datetime(2031, 3, 9, 4, 5, 6, tzinfo=tz)
+
+        @classmethod
+        def today(cls):
+            return dt.datetime(2031, 3, 9)
+
+    monkeypatch.setattr(ds, "datetime", Later)
+    monkeypatch.setattr(pl, "datetime", Later)
     build(b)
     fa = sorted(p.relative_to(a).as_posix() for p in a.rglob("*") if p.is_file())
     fb = sorted(p.relative_to(b).as_posix() for p in b.rglob("*") if p.is_file())
@@ -110,82 +157,133 @@ def test_two_builds_are_byte_identical(tmp_path):
         assert (a / rel).read_bytes() == (b / rel).read_bytes(), rel
 
 
-def test_every_count_matches_the_recorded_run(pages, rep):
-    """A3: every marked count equals the replay's own number."""
-    c = rep.digest.counts
+def test_every_count_matches_the_recorded_run(site, pages, independent):
+    """A3: every marked number equals the run computed independently in this test or read from the recording itself."""
+    report, doc = independent
+    d = report.digest
+    c = d.counts
     expected = {"raw": c.raw, "fresh": c.fresh, "unseen": c.unseen, "kept": c.kept, "summarized": c.summarized,
                 "dropped_by_claim_rule": c.dropped_by_claim_rule, "picked": c.picked, "drafted": c.drafted, "feeds": c.feeds,
-                "layer_calls_total": sum(rep.report.layer_calls.values()), "cost": f"${rep.digest.cost.total_cost_usd:.4f}"}
-    seen_keys = set()
+                "layer_calls_total": sum(report.layer_calls.values()), "cost": f"${d.cost.total_cost_usd:.4f}"}
+    usage = {}
+    running, run_by = 0.0, {}
+    for u in d.cost.usages:
+        usage[u.agent] = {"in": f"{u.input_tokens:,}", "out": f"{u.output_tokens:,}", "cost": f"${u.cost_usd:.4f}"}
+        running = round(running + u.cost_usd, 6)
+        run_by[u.agent] = f"${running:.4f}"
+        rec = doc[u.agent]["usage"]  # tokens straight from the file: input + cache read + cache write
+        assert u.input_tokens == rec["input_tokens"] + rec["cache_read_input_tokens"] + rec["cache_creation_input_tokens"]
+    sdk = {a: f"${doc[a]['sdk_cost_usd']:.4f}" for a in ("Researcher", "Summarizer", "Editor", "Writer")}
+    sdk["total"] = f"${sum(doc[a]['sdk_cost_usd'] for a in ('Researcher', 'Summarizer', 'Editor', 'Writer')):.4f}"
+    tags = [x["tag"] for x in doc["Summarizer"]["response"]["items"]]
+    tag_n = {t: tags.count(t) for t in ("marketing-ops-ai", "agent-readiness", "other")}
+    tag_n["on-topic"] = sum(1 for t in tags if t != "other")
+    kinds = {"data-count": 0, "data-usage": 0, "data-sdk": 0, "data-tag": 0, "data-running": 0}
+    seen_counts = set()
     for name, p in pages.items():
         for a, text in p.marked:
+            t = norm(text)
             if "data-count" in a:
-                key = a["data-count"]
-                seen_keys.add(key)
-                assert norm(text) == str(expected[key]), (name, key, text)
+                seen_counts.add(a["data-count"])
+                assert t == str(expected[a["data-count"]]), (name, a["data-count"], t)
+                kinds["data-count"] += 1
             if "data-usage" in a:
                 agent, what = a["data-usage"].rsplit("-", 1)
-                u = next(x for x in rep.usages if x.agent == agent)
-                want = {"in": f"{u.input_tokens:,}", "out": f"{u.output_tokens:,}", "cost": f"${u.cost_usd:.4f}"}[what]
-                assert norm(text) == want, (name, a["data-usage"], text)
-    assert seen_keys == set(expected)
-    # and the replayed run is the one the run log names: 45 → 29 → 10 → 7 picks, 3 drafts, $0.0510
+                assert t == usage[agent][what], (name, a["data-usage"], t)
+                kinds["data-usage"] += 1
+            if "data-sdk" in a:
+                assert t == sdk[a["data-sdk"]], (name, a["data-sdk"], t)
+                kinds["data-sdk"] += 1
+            if "data-tag" in a:
+                assert t == str(tag_n[a["data-tag"]]), (name, a["data-tag"], t)
+                kinds["data-tag"] += 1
+            if "data-running" in a:
+                assert t == run_by[a["data-running"]], (name, a["data-running"], t)
+                kinds["data-running"] += 1
+    assert seen_counts == set(expected)
+    assert kinds == {"data-count": kinds["data-count"], "data-usage": 24, "data-sdk": 5, "data-tag": 5, "data-running": 4}
+    # funnel bars are drawn to scale
+    idx = (site / "index.html").read_text(encoding="utf-8")
+    top = max(getattr(c, k) for k in ("raw", "fresh", "unseen", "kept", "summarized", "picked", "drafted"))
+    for k in ("raw", "fresh", "unseen", "kept", "summarized", "picked", "drafted"):
+        assert f'data-stage="{k}" x="0" y="0" width="{100 * getattr(c, k) / top:.2f}"' in idx, k
+    # and this is the run the run log names: 45 → 29 → 10 → 7 picks, 3 drafts, $0.0510
     assert (c.raw, c.fresh, c.kept, c.picked, c.drafted) == (45, 29, 10, 7, 3)
-    assert f"${rep.digest.cost.total_cost_usd:.4f}" in (REPO / "docs" / "run-log.md").read_text(encoding="utf-8")
+    assert f"fixture recording at ${d.cost.total_cost_usd:.4f}" in (REPO / "docs" / "run-log.md").read_text(encoding="utf-8")
 
 
-def _recorded_texts() -> str:
+def _expected_agent_text(doc) -> set[tuple[str, str, str, str]]:
+    """(agent, item, field, text) for every piece of model text in the recording, derived from the JSON alone."""
+    out = set()
+    for x in doc["Researcher"]["response"]["items"]:
+        out.add(("Researcher", str(x["id"]), "reason", norm(x["reason"])))
+    for x in doc["Summarizer"]["response"]["items"]:
+        out.add(("Summarizer", str(x["id"]), "summary", norm(x["summary"])))
+        out.add(("Summarizer", str(x["id"]), "tag", x["tag"]))
+    ed = doc["Editor"]["response"]
+    out.add(("Editor", "intro", "intro", norm(ed["intro"])))
+    for x in ed["picks"]:
+        out.add(("Editor", str(x["id"]), "post_angle", norm(x["post_angle"])))
+        out.add(("Editor", str(x["id"]), "why", norm(x["why"])))
+    for x in doc["Writer"]["response"]["drafts"]:
+        for f in ("pillar", "anchor", "post"):
+            out.add(("Writer", str(x["id"]), f, norm(x[f])))
+    return out
+
+
+def test_agent_output_on_the_pages_is_exactly_the_recording(site, pages):
+    """A4: the model text on the pages, attributed to agent, item and field, is exactly the set in the recording:
+    nothing invented, nothing moved to another item or field, nothing left out."""
     doc = json.loads(config.RECORDED_JSON.read_text(encoding="utf-8"))
-    parts: list[str] = []
-
-    def walk(v):
-        if isinstance(v, str):
-            parts.append(v)
-        elif isinstance(v, dict):
-            for x in v.values():
-                walk(x)
-        elif isinstance(v, list):
-            for x in v:
-                walk(x)
-
-    for k, v in doc.items():
-        if not k.startswith("_") and isinstance(v, dict):
-            walk(v.get("response"))
-    return "\n".join(norm(p) for p in parts)
-
-
-def test_no_agent_output_that_is_not_in_the_recording(pages):
-    """A4: every element marked as model output is found verbatim (whitespace aside) in the recorded responses."""
-    corpus = _recorded_texts()
-    n = 0
+    shown: set[tuple[str, str, str, str]] = set()
+    posts: dict[str, list[str]] = {}
     for name, p in pages.items():
         for a, text in p.marked:
-            if "data-agent-output" in a:
-                t = norm(text)
-                assert t, (name, a)
-                assert t in corpus, (name, a.get("data-agent"), t[:120])
-                n += 1
-    assert n > 60  # 29 reasons + summaries, angles, whys, intro, draft paragraphs
+            if "data-agent-output" not in a:
+                continue
+            key = (a["data-agent"], a["data-item"], a["data-field"])
+            if key[2] == "post":
+                if name == "digest.html":
+                    posts.setdefault(key[1], []).append(norm(text))
+                continue
+            shown.add((*key, norm(text)))
+    for item, paras in posts.items():
+        shown.add(("Writer", item, "post", " ".join(paras)))
+    assert shown == _expected_agent_text(doc)
+    # every element that presents model text is marked, so nothing can be shown as model output unchecked
+    for name in PAGES:
+        raw = (site / name).read_text(encoding="utf-8")
+        for block in re.findall(r'<blockquote class="model">(.*?)</blockquote>', raw, re.S) + re.findall(r'<div class="post">(.*?)</div>', raw, re.S):
+            for ptag in re.findall(r"<p\b[^>]*>", block):
+                assert 'class="who"' in ptag or "data-agent-output" in ptag, (name, ptag)
 
 
-def test_cited_numbers_are_in_their_files(pages):
-    """A5: every cell copied from a docs file is in that file."""
-    n = 0
-    for name, p in pages.items():
-        for a, text in p.marked:
-            if "data-cite" in a:
-                src = (REPO / a["data-cite"]).read_text(encoding="utf-8").replace("**", "").replace("`", "")
-                assert norm(text) in norm(src), (name, a["data-cite"], text)
-                n += 1
-    assert n >= 40
+def _cells(html_row: str) -> list[str]:
+    return [norm(html.unescape(re.sub(r"<[^>]+>", "", c))) for c in re.findall(r"<t[hd]\b[^>]*>(.*?)</t[hd]>", html_row, re.S)]
 
 
-def test_cited_tables_are_complete(rep):
-    """The results page copies the run log's side-by-side table whole, including both run totals."""
-    runlog = (REPO / "docs" / "run-log.md").read_text(encoding="utf-8")
-    _h, rows = md_table_after(runlog, "## G1·C (code) — side by side")
+def test_cited_tables_match_their_files_row_by_row(site):
+    """A5: each table copied from a docs file has the same header, rows, columns and order as the file."""
+    raw = (site / "results.html").read_text(encoding="utf-8")
+    tables = re.findall(r'<table class="cited"><caption>(.*?)</caption>(.*?)</table>', raw, re.S)
+    sources = {
+        "Cost per agent: G1·B exec 8 vs G1·C's first live-week run": ("docs/run-log.md", "## G1·C (code) — side by side"),
+        "Same-week comparison, 2026-11-09: same feeds, three minutes apart": ("docs/run-log.md", "### Same-week comparison"),
+        "Totals for G1": ("docs/duplication-log.md", "**Totals for G1**"),
+        "Rules in prompts": ("docs/duplication-log.md", "**Rules in prompts**"),
+    }
+    assert sorted(html.unescape(c) for c, _ in tables) == sorted(sources)
+    for caption, body in tables:
+        path, marker = sources[html.unescape(caption)]
+        header, rows = md_table_after((REPO / path).read_text(encoding="utf-8"), marker)
+        got = [_cells(r) for r in re.findall(r"<tr>(.*?)</tr>", body, re.S)]
+        want = [[norm(x.replace("**", "").replace("`", "")) for x in row] for row in [header, *rows]]
+        assert got == want, caption
+        assert all(len(r) == len(header) for r in got)
+    # the side-by-side keeps G1·B and G1·C in their own columns
+    h, rows = md_table_after((REPO / "docs/run-log.md").read_text(encoding="utf-8"), "## G1·C (code) — side by side")
     totals = [r for r in rows if "Run total" in r[0]][0]
-    assert "$0.0679" in totals[3] and "$0.0764" in totals[5]
+    assert "$0.0679" in totals[3] and "$0.0764" in totals[5] and "G1·B cost" in h[3] and "G1·C cost" in h[5]
 
 
 def test_every_page_has_the_replay_label(pages, rep):
@@ -199,20 +297,22 @@ def test_every_page_has_the_replay_label(pages, rep):
 
 
 def test_hand_made_recording_is_labelled_as_such(tmp_path):
-    """If the recording were the hand-made sample, every page would say so (D-30)."""
+    """If the recording were the hand-made sample (main today: recorded_at null), every page says so and no body text
+    calls it real or prices it (D-30)."""
     import shutil
 
     root = tmp_path / "repo"
     for rel in ("config/feeds.md", "fixtures/feed-items.json", "fixtures/README.md", "docs/run-log.md", "docs/duplication-log.md"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO / rel, root / rel)
-    doc = json.loads((REPO / "tests" / "data" / "handmade-responses.json").read_text(encoding="utf-8"))
-    doc["recorded_at"] = "2026-11-06T22:23:08+00:00"  # the hand-made file has none; the replay clock needs one
-    (root / "fixtures" / "recorded-responses.json").write_text(json.dumps(doc), encoding="utf-8")
+    shutil.copy(REPO / "tests" / "data" / "handmade-responses.json", root / "fixtures" / "recorded-responses.json")
     build(tmp_path / "site", root=root)
     for name in PAGES:
-        text = (tmp_path / "site" / name).read_text(encoding="utf-8")
-        assert "HAND-MADE SAMPLE" in text and "real model output" not in text, name
+        text = html.unescape((tmp_path / "site" / name).read_text(encoding="utf-8"))
+        assert "HAND-MADE SAMPLE" in text and "carry no recording date" in text, name
+        for bad in ("real model output", "one real run", "the real recording", "$0.0000", "--fixtures --record</code>. File"):
+            assert bad not in text, (name, bad)
+    assert "not measured" in (tmp_path / "site" / "results.html").read_text(encoding="utf-8")
 
 
 def test_links_resolve_and_pages_are_safe(site, pages):
@@ -264,7 +364,7 @@ def test_flags_are_shown_with_words_and_an_owner_action(site, rep):
     for name, flagged in pages_for:
         text = html.unescape((site / name).read_text(encoding="utf-8"))
         if flagged:
-            assert "What the owner does with this" in text, name
+            assert "What happens next, and whose call it is" in text, name
         for c in flagged:
             act, src = owner_action(c)
             assert act and src and act in text, (name, c.detail)

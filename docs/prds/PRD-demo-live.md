@@ -35,9 +35,9 @@ Deploying (Shane's hand step), any change to pipeline behaviour, prompts, record
 |---|---|---|
 | A1 | `uv run scout demo-site --out site` builds with no API key and no network | test with sockets blocked and a fake key set |
 | A2 | Two builds are byte-identical | test; gate builds twice and compares |
-| A3 | Every count on a page equals the recorded run (fetched, fresh, unseen, kept, summarized, dropped, picked, drafted, layer calls, cost) | test against an independent replay |
-| A4 | No page shows agent text that is not in the recording | test: every element marked as agent output is found in `fixtures/recorded-responses.json` |
-| A5 | Every cited number is in its cited file | test for `docs/run-log.md` and `docs/duplication-log.md` cells |
+| A3 | Every count on a page equals the recorded run (fetched, fresh, unseen, kept, summarized, dropped, picked, drafted, layer calls, tokens, costs, SDK costs, tag counts, running totals, bar widths) | test against a replay computed in the test from `pipeline.run_scout` and the recording JSON |
+| A4 | No page shows agent text that is not in the recording | test: the (agent, item, field, text) set on the pages equals the set derived from `fixtures/recorded-responses.json`, and every element presenting model text is marked |
+| A5 | Every cited number is in its cited file | test: each copied table equals its source table row by row and column by column |
 | A6 | Every page has the replay label with date and real/hand-made status | test |
 | A7 | Internal links and anchors resolve; outbound links carry `noopener noreferrer`; no `<script>`, `<form>`, inline style or third-party resource; CSP meta on every page | test |
 | A8 | `robots.txt` allows the landing page only; other pages carry `noindex` | test |
@@ -53,4 +53,4 @@ Deploying (Shane's hand step), any change to pipeline behaviour, prompts, record
 | The demo's $0.0510 is confused with the $0.0764 live-week figure | Results says which run each number is from, quoting `docs/run-log.md`. |
 | The host's build image lacks `uv` or Python 3.12 | Build command installs `uv`; DEPLOY.md gives the fallback (build locally, publish the folder). Not verified on Render (nothing deployed). |
 | A pre-existing date-dependent test fails today | Reported, not edited (D-41). |
-| A flag looks like a bug to a viewer | Each flag shows what the owner does with it, quoted from D-32 and NEXT.md. |
+| A flag looks like a bug to a viewer | Each flag says it was kept and flagged and that the call is the owner's, in the words of D-32 and NEXT.md (D-42). |
