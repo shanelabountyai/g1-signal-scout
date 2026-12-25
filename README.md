@@ -6,6 +6,16 @@ It is built twice on purpose: **G1·B** in n8n (`n8n/`, shipped 2026-11-05, sche
 
 Spec: `docs/prd.md`. Every decision is numbered in `docs/DECISIONS.md` (D-23 onward are G1·C). Backlog: `docs/BACKLOG.md`. State and the owner's hand steps: `NEXT.md`. The n8n version has its own `n8n/README.md`.
 
+## Live demo
+
+**Not yet deployed.** A recorded-replay demo site steps through one real G1·C run: the funnel, what each of the four agents received and returned, every G0 check with its result and any flag, the finished digest and drafts, and the cost and duplication results, each number citing its file. It calls no model and fetches nothing; a visitor can only view the fixed run. Build and open it locally in one command:
+
+```bash
+uv run scout demo-site --out site && python3 -m http.server --directory site 8000   # then open http://localhost:8000
+```
+
+Spec: `docs/prds/PRD-demo-live.md`. Deploy steps (Render static site from `render.yaml`, auto-deploy off): `docs/DEPLOY.md`. Five-minute interview walk-through: `docs/DEMO.md`. Screenshots: `docs/demo/`. Decisions D-36..D-47.
+
 ## G1·C (code) — for a reviewer
 
 ### What it is
