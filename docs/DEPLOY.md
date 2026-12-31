@@ -13,9 +13,9 @@ What gets deployed: a static folder (`site/`) of 7 HTML pages, one stylesheet, a
 
 1. Render dashboard → **New** → **Blueprint** → connect `shanelabountyai/g1-signal-scout`.
 2. Pick the branch to deploy (`main` after the merge; `render.yaml` names `main`).
-3. In the Blueprint preview, confirm: one service, type **Static Site**, name `g1-signal-scout-demo`, plan **Free**, publish directory `site`, build command `pip install uv && uv sync --frozen --no-dev && uv run scout demo-site --out site`, **auto-deploy off**, and the seven response headers. (`render.yaml` uses `autoDeploy: false`; Render's newer key is `autoDeployTrigger: off`. If the preview shows auto-deploy on, change the key and re-sync — D-45.)
+3. In the Blueprint preview, confirm: one service, type **Static Site**, name `g1-signal-scout-demo`, no paid plan, publish directory `site`, build command `pip install uv && uv sync --frozen --no-dev && uv run scout demo-site --out site`, **auto-deploy off**, and the seven response headers. (`render.yaml` uses `autoDeploy: false`; Render's newer key is `autoDeployTrigger: off`. If the preview shows auto-deploy on, change the key and re-sync — D-45.)
 4. **No environment values are needed.** Do not add `ANTHROPIC_API_KEY` or anything else.
-5. Apply. Render runs the first build. The build downloads Python packages (the Agent SDK wheel is about 150 MB) and `g0-shared-layer` from its public GitHub repo.
+5. Apply. Render runs the first build. The build downloads Python packages (the Agent SDK wheel is about 150 MB) and `g0-shared-layer` from GitHub. **Check first that `https://github.com/shanelabountyai/g0-shared-layer` opens in a private browser window.** Render has no credentials for it, so if that repo is private the build fails; use the fallback below.
 
 **Not verified on Render:** that its static-site build image has Python 3.12 and `pip`. If the build fails there, use the fallback below.
 
@@ -31,7 +31,7 @@ On the `onrender.com` URL Render gives you:
 2. Click **Step through the run** and follow **next** to Results. Step 3 shows pick 5 with **2 flagged**; Step 4 shows draft 2 with **1 flagged**; Results shows **$0.0510** for the run, and $0.0679 / $0.0764 in the copied run-log table.
 3. Headers: `curl -sI https://<your-site>.onrender.com/ | grep -iE "content-security|x-frame|referrer|nosniff|permissions"` shows all five.
 4. `https://<your-site>.onrender.com/robots.txt` shows `Disallow: /` after the landing-page allows.
-5. Open the browser console on any page: no errors (there is no script to fail).
+5. Open the browser console on any page. Expect one message, `Unrecognized feature: 'interest-cohort'`, caused by the `Permissions-Policy` header in `render.yaml` (Chromium no longer knows that name). It is harmless; removing `interest-cohort=()` from `render.yaml` clears it. Anything else is a problem.
 
 ## 3. Optional: custom domain
 

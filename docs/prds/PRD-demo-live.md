@@ -14,7 +14,7 @@
 
 ## Problem
 
-The G1·C repo proves its claims in tests and Markdown. A hiring manager will not clone it, install a 150 MB SDK and read a digest file. They need to *see* four agents hand off typed results while a shared rule layer checks every word, and see what it cost, in a browser, in five minutes, with no way for the page to say something the run did not do.
+The G1·C repo proves its claims in tests and Markdown. A hiring manager will not clone it, install a 150 MB SDK and read a digest file. They need to *see* four agents hand off typed results while a shared rule layer checks every summary, angle and draft, and see what it cost, in a browser, in five minutes, with no way for the page to say something the run did not do.
 
 ## In scope
 
@@ -22,7 +22,7 @@ The G1·C repo proves its claims in tests and Markdown. A hiring manager will no
 2. Every page carries the replay label: recorded replay, recording date, and whether the responses are real model output or the hand-made sample, read from the file's own `recorded_live` and `_about`.
 3. Numbers come from code in this repo (the replay) or from a cited file (`docs/run-log.md`, `docs/duplication-log.md`), and each says which.
 4. Public-host safety: no forms, no scripts, no third-party requests, CSP meta on every page plus headers in `render.yaml`, outbound links `rel="noopener noreferrer"`, `robots.txt` lets only the landing page be indexed.
-5. `render.yaml` (one free static site, `autoDeploy: false`, build on the host), `docs/DEPLOY.md`, `docs/DEMO.md`, README "Live demo" section.
+5. `render.yaml` (one free static site, `autoDeploy: false`, build on the host), `docs/DEPLOY.md`, `docs/DEMO.md`, README "Recorded demo" section.
 6. Tests in `tests/test_demo_site.py`; screenshots under `docs/demo/`.
 
 ## Out of scope
