@@ -296,6 +296,65 @@ def test_every_page_has_the_replay_label(pages, rep):
         assert ("real model output" in lab) == rep.recorded_live and ("HAND-MADE" in lab) == (not rep.recorded_live), name
 
 
+def test_every_page_says_it_makes_no_model_call(pages):
+    """The replay banner says plainly, on every page, that nothing here calls a model."""
+    for name, p in pages.items():
+        lab = [norm(t) for a, t in p.marked if "data-replay-label" in a][0]
+        assert "Nothing on this site calls a model, fetches a feed or accepts input." in lab, name
+
+
+def test_copy_does_not_claim_more_than_the_checks_do(site, rep):
+    """Pre-merge review: the scoring rubric runs on angles only (D-49); the cost is not called an upper bound, because
+    the SDK reported more for this run (D-48); first-person statements are said to be unverified (D-49)."""
+    text = {n: norm(html.unescape(re.sub(r"<[^>]+>", "", (site / n).read_text(encoding="utf-8")))) for n in PAGES}
+    assert not any("post_angle_v1" in c.detail for d in rep.drafts for c in d.checks)
+    assert any("post_angle_v1" in c.detail for i in rep.picks for c in i.checks)
+    assert "and every angle against a scoring rubric too" in text["index.html"]
+    assert "every angle and draft against those plus a brand policy and a scoring rubric" not in text["index.html"]
+    assert sum(u.sdk_cost_usd for u in rep.usages) > rep.digest.cost.total_cost_usd
+    assert not any("upper bound" in t for t in text.values())
+    for n in ("step-3-editor.html", "step-4-writer.html", "digest.html"):
+        assert "G0 does not verify first-person statements" in text[n], n
+
+
+def test_verdicts_checks_and_prices_are_the_runs_own(site, rep, independent):
+    """Each Researcher row shows the recording's keep or cut; every check of the run is on its step page, in order;
+    the prices shown are G0's."""
+    from scout.layer import Layer
+
+    _report, doc = independent
+    raw = (site / "step-1-researcher.html").read_text(encoding="utf-8")
+    shown = {int(i): v for i, v in re.findall(r'<tr class="v-(?:keep|cut)"><td class="num">(\d+)</td>.*?</span> (Kept|Cut)</td>', raw)}
+    assert shown == {x["id"]: "Kept" if x["keep"] else "Cut" for x in doc["Researcher"]["response"]["items"]}
+    want = {"step-2-summarizer.html": [c for s in rep.summarized for c in s.checks],
+            "step-3-editor.html": [c for i in rep.picks for c in i.checks if c.target == "post_angle"],
+            "step-4-writer.html": [c for d in rep.drafts for c in d.checks]}
+    for name, checks in want.items():
+        got = re.findall(r"data-check-detail>(.*?)</td>", (site / name).read_text(encoding="utf-8"), re.S)
+        assert checks and [html.unescape(g) for g in got] == [c.detail for c in checks], name
+    results = html.unescape((site / "results.html").read_text(encoding="utf-8"))
+    for model in {u.model for u in rep.usages}:
+        pin, pout = Layer.prices_per_mtok()[model]
+        assert f"<code>{model}</code> ${pin:.2f} in / ${pout:.2f} out per million tokens" in results
+
+
+def test_no_feed_excerpt_is_reproduced(site, rep):
+    """D-39: title, source, date and link only. No run of eight words from a feed excerpt appears on a page, unless a
+    title or the model's own answer has the same words."""
+    def runs(s: str) -> set[tuple[str, ...]]:
+        w = re.findall(r"[a-z0-9]+", s.lower())
+        return {tuple(w[i:i + 8]) for i in range(len(w) - 7)}
+
+    allowed = runs(json.dumps(rep.recording, ensure_ascii=False).replace("\\n", " "))
+    for it in rep.unseen:
+        allowed |= runs(it.title)
+    excerpts = set().union(*(runs(it.excerpt) for it in rep.unseen)) - allowed
+    assert len(excerpts) > 100  # the check has something to look for
+    for name in PAGES:
+        text = html.unescape(re.sub(r"<[^>]+>", " ", (site / name).read_text(encoding="utf-8")))
+        assert not (runs(text) & excerpts), name
+
+
 def test_hand_made_recording_is_labelled_as_such(tmp_path):
     """If the recording were the hand-made sample (main today: recorded_at null), every page says so and no body text
     calls it real or prices it (D-30)."""
@@ -382,6 +441,8 @@ def test_render_yaml_is_config_only(site):
     for h in ("Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy", "X-Frame-Options", "Permissions-Policy"):
         assert f"name: {h}" in y, h
     assert "frame-ancestors 'none'" in y and "script-src" not in y.split("Content-Security-Policy", 1)[1].split("\n", 2)[1]
+    # Render's newer key wins over autoDeploy when both are present, so if it is ever added it must be off
+    assert all(v.strip().strip("\"'") == "off" for v in re.findall(r"autoDeployTrigger:([^#\n]*)", y))
     assert "envVars" not in y  # no environment values needed (and no secrets)
 
 

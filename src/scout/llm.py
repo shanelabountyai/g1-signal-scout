@@ -42,8 +42,9 @@ class CallResult:
 
     @property
     def billed_input_tokens(self) -> int:
-        """What the cost is computed on: fresh input plus cache writes and reads. Cache reads are cheaper than
-        this counts them; the number is an upper bound on purpose (a cap breach must not hide in a discount)."""
+        """What the cost is computed on: fresh input plus cache writes and reads. All of it is counted at
+        the plain input price, so cache reads are not discounted (a cap breach must not hide in a discount). It is not an
+        upper bound: for the 2026-11-06 recording, almost all cache writes, the SDK reported a higher cost (D-48)."""
         return self.input_tokens + self.cache_creation_tokens + self.cache_read_tokens
 
 
