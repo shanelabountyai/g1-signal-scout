@@ -140,6 +140,12 @@ async def test_local_sink_unwritable_path_is_a_sink_error(layer, seen, tmp_path,
 def test_cli_dry_run_and_fixture_run(tmp_path, monkeypatch, capsys):
     from scout.cli import main
 
+    class RecordingWeek(datetime):  # the output folder is named after the wall-clock week; hold the week this test names (D-50)
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 6, 12, 0, tzinfo=tz)
+
+    monkeypatch.setattr("scout.pipeline.datetime", RecordingWeek)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     g0 = str(tmp_path / "g0.sqlite")
     db = str(tmp_path / "seen.sqlite")
