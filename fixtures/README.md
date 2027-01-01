@@ -6,4 +6,4 @@ Used so the workflow runs end to end with no feed on the network (B2). The 7-day
 
 How the workflow loads them is set in B3 and documented in `n8n/README.md`.
 
-`recorded-responses.json` — what the four G1·C agents answer when no `ANTHROPIC_API_KEY` is present (D-30). **Hand-made in each agent's output schema from the 29 fresh items above, not a recording of a live model**; its `_about` and `recorded_live: false` say so, and usage is zero so the cost reads "not measured". `ANTHROPIC_API_KEY=… uv run scout --fixtures --record` replaces it with real responses.
+`recorded-responses.json` — what the four G1·C agents answer when no `ANTHROPIC_API_KEY` is present. **A recording of real model output**, saved on 2026-11-06 by `ANTHROPIC_API_KEY=… uv run scout --fixtures --record` over the 29 fresh items above; its `_about`, `recorded_live: true` and `recorded_at` say so. The same command replaces it with a new recording. The hand-made sample it replaced (D-30, `recorded_live: false`, usage zero so its cost reads "not measured") is frozen at `tests/data/handmade-responses.json` for the tests.

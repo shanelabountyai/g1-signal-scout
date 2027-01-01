@@ -1,0 +1,131 @@
+/* G1·C recorded-replay demo. One file, no web fonts, no images beyond an icon. Light and dark follow the system. */
+:root {
+  --bg: #f6f2e8; --surface: #fffdf7; --ink: #1b1a17; --muted: #514d45; --rule: #d9d2c1;
+  --accent: #1f5c46; --accent-ink: #f6f2e8; --track: #e7e0cf;
+  --flag: #7a4500; --flag-bg: #fcebc2; --flag-rule: #b77a10;
+  --drop: #8b1e1e; --ok: #1f5c46; --focus: #0b57d0;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14130f; --surface: #1d1c17; --ink: #ece6d6; --muted: #b8b1a0; --rule: #3a372e;
+    --accent: #8fd4b6; --accent-ink: #10201a; --track: #2c2a23;
+    --flag: #f3c867; --flag-bg: #3a2c0c; --flag-rule: #c99a2e;
+    --drop: #ff9b9b; --ok: #8fd4b6; --focus: #8ab4f8;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.6 var(--sans); }
+main, header.site, footer.site, .replay, .pager { max-width: 74rem; margin: 0 auto; padding: 0 1.25rem; }
+main { padding-top: 1rem; padding-bottom: 2rem; }
+main:focus { outline: none; }
+h1, h2, h3 { font-family: var(--serif); line-height: 1.2; font-weight: 600; }
+h1 { font-size: clamp(1.75rem, 4vw, 2.6rem); max-width: 30ch; margin: .6rem 0 1rem; }
+h2 { font-size: 1.5rem; margin: 2.5rem 0 .75rem; padding-top: .75rem; border-top: 2px solid var(--ink); }
+h3 { font-size: 1.15rem; margin: 0 0 .4rem; }
+p, li { max-width: 72ch; }
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+code { font-family: var(--mono); font-size: .9em; }
+code.hash { word-break: break-all; }
+.small, .cite { font-size: .875rem; color: var(--muted); }
+.cite code { color: var(--muted); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.skip { position: absolute; left: -999px; top: .5rem; background: var(--ink); color: var(--bg); padding: .5rem .75rem; z-index: 10; }
+.skip:focus { left: .5rem; }
+
+header.site { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; padding-top: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--rule); }
+.brand { margin: 0; font-family: var(--serif); font-size: 1.15rem; font-weight: 600; }
+.brand a { color: var(--ink); text-decoration: none; }
+.tag, .g0tag, .pill { font-family: var(--mono); font-size: .72rem; letter-spacing: .04em; padding: .1rem .35rem; border: 1px solid currentColor; border-radius: 3px; vertical-align: .1em; }
+.g0tag { color: var(--accent); font-weight: 700; }
+header.site nav ol { list-style: none; display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin: 0; padding: 0; font-size: .95rem; }
+header.site nav a { color: var(--ink); text-decoration: none; padding: .2rem 0; border-bottom: 2px solid transparent; }
+header.site nav a:hover { border-bottom-color: var(--rule); }
+header.site nav a[aria-current="page"] { border-bottom-color: var(--accent); font-weight: 600; }
+
+.replay p { margin: .75rem 0 0; padding: .6rem .8rem; border-left: 4px solid var(--accent); background: var(--surface); font-size: .9rem; max-width: none; }
+
+.lede p, .lede1 { font-size: 1.15rem; }
+.kicker { font-family: var(--mono); font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 1rem 0 0; }
+.cta { margin: 1.5rem 0; }
+.button { display: inline-block; background: var(--accent); color: var(--accent-ink); padding: .7rem 1.1rem; border-radius: 4px; text-decoration: none; font-weight: 600; }
+.button:hover { text-decoration: underline; }
+
+/* the pipeline diagram: an ordered list that reads as a flow */
+.flow { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); counter-reset: st; }
+.stage { position: relative; background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--ink); padding: .8rem .9rem; counter-increment: st; }
+.stage p { margin: 0 0 .6rem; font-size: .95rem; }
+.stage .st { font-family: var(--serif); font-weight: 600; font-size: 1.1rem; }
+.stage .st::before { content: counter(st) " · "; color: var(--muted); font-family: var(--mono); font-size: .85rem; }
+.g0 { list-style: none; margin: .6rem 0 0; padding: .6rem 0 0; border-top: 1px dashed var(--rule); font-size: .85rem; }
+.g0 li { margin: 0 0 .35rem; }
+.after { font-size: .95rem; }
+
+/* tables */
+.table-wrap { overflow-x: auto; margin: .75rem 0; }
+table { border-collapse: collapse; width: 100%; background: var(--surface); font-size: .925rem; }
+caption { text-align: left; font-weight: 600; padding: .4rem 0; caption-side: top; }
+th, td { text-align: left; vertical-align: top; padding: .45rem .6rem; border-bottom: 1px solid var(--rule); }
+thead th { border-bottom: 2px solid var(--ink); font-size: .85rem; }
+td.num, th.num, .num { font-family: var(--mono); text-align: right; white-space: nowrap; }
+tfoot th, tfoot td { border-top: 2px solid var(--ink); border-bottom: 0; }
+.funnel td.bar { width: 35%; min-width: 6rem; }
+.funnel svg { display: block; width: 100%; height: .9rem; }
+.funnel .track { fill: var(--track); }
+.funnel .fill { fill: var(--accent); }
+.funnel .num span { font-size: 1.1rem; font-weight: 700; }
+.items tr.v-cut td { color: var(--muted); }
+.verdict { white-space: nowrap; }
+.checks td.detail { font-family: var(--mono); font-size: .8rem; word-break: break-word; }
+.checks .res { white-space: nowrap; font-weight: 600; }
+tr.r-flagged td { background: var(--flag-bg); }
+tr.r-flagged .res { color: var(--flag); }
+tr.r-dropped .res { color: var(--drop); }
+tr.r-kept .res { color: var(--ok); }
+
+/* cards */
+.card, .draft, .pick { background: var(--surface); border: 1px solid var(--rule); padding: 1rem 1.1rem; margin: 1rem 0; }
+.card.has-flag { border-left: 6px solid var(--flag-rule); }
+.meta { color: var(--muted); font-size: .9rem; margin: .2rem 0 .6rem; }
+.n { font-family: var(--mono); color: var(--muted); }
+blockquote.model { margin: .75rem 0; padding: .6rem .9rem; border-left: 3px solid var(--rule); }
+blockquote.model p { margin: .3rem 0; }
+.who { font-size: .78rem; font-family: var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.angle { font-family: var(--serif); font-size: 1.1rem; }
+.flagword { color: var(--flag); font-weight: 700; white-space: nowrap; }
+.owner { border: 2px solid var(--flag-rule); background: var(--flag-bg); padding: .5rem .9rem; margin: .6rem 0 0; }
+.owner-h { font-weight: 700; color: var(--flag); margin: .2rem 0; }
+.owner ul { margin: .3rem 0; padding-left: 1.2rem; }
+.owner .cite { display: block; }
+.flagline { background: var(--flag-bg); border-left: 4px solid var(--flag-rule); padding: .4rem .7rem; font-size: .9rem; max-width: none; }
+.flagline strong { color: var(--flag); }
+.okline { color: var(--ok); font-size: .9rem; }
+.post { font-family: var(--serif); font-size: 1.05rem; border-left: 3px solid var(--accent); padding-left: 1rem; }
+.digest-counts { font-family: var(--mono); font-size: .9rem; }
+
+dl.facts { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: 1rem 0 .3rem; }
+dl.facts div { min-width: 9rem; }
+dt { font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+dd { margin: 0; font-family: var(--mono); font-size: 1.05rem; }
+ul.plain li { margin: .35rem 0; }
+
+.pager { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: 1rem; padding-bottom: 1rem; border-top: 1px solid var(--rule); }
+.pn { font-weight: 600; }
+footer.site { padding-top: .5rem; padding-bottom: 2rem; font-size: .875rem; color: var(--muted); }
+footer.site p { max-width: none; }
+
+@media (max-width: 40rem) {
+  body { font-size: 1rem; }
+  header.site nav ol { gap: .2rem .7rem; font-size: .9rem; }
+  th, td { padding: .4rem .4rem; }
+}
+@media print {
+  header.site nav, .pager, .skip { display: none; }
+  body { background: #fff; color: #000; }
+}

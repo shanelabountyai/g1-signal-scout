@@ -5,6 +5,7 @@
   uv run scout --fixtures --record    full run on the fixtures with live calls, saving the responses
   uv run scout --live                 live feeds, live model calls (needs ANTHROPIC_API_KEY)
   uv run scout --live --sink drive    …and the Google Drive sink (needs the service-account env)
+  uv run scout demo-site --out site   static recorded-replay demo site; no model call, no network (D-37)
 
 Exit code 0 on success or an empty week, 2 when the run failed before marking items seen,
 3 when the shared layer is degraded, 4 when live calls were asked for without a key.
@@ -65,6 +66,11 @@ def choose_caller(args: argparse.Namespace, log) -> ModelCaller:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["demo-site"]:  # a separate command, checked first so every existing flag parses as before (D-44)
+        from scout.demo_site import main as demo_site_main
+
+        return demo_site_main(argv[1:])
     args = build_parser().parse_args(argv)
     log = lambda m: print(m, file=sys.stderr)  # noqa: E731
     if args.cap is not None:
